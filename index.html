@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Untitled</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>AI対戦オセロ</title>
+  <style>
+    body {
+      font-family: "Segoe UI", sans-serif;
+      text-align: center;
+      background: #2f4f4f;
+      color: white;
+    }
+    h1 {
+      margin-top: 10px;
+    }
+    #board {
+      display: grid;
+      grid-template-columns: repeat(8, 60px);
+      grid-template-rows: repeat(8, 60px);
+      margin: 20px auto;
+      border: 4px solid #333;
+      background-color: #006400;
+    }
+    .cell {
+      width: 60px;
+      height: 60px;
+      border: 1px solid #004000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .cell:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+    .black, .white {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+    }
+    .black {
+      background-color: black;
+    }
+    .white {
+      background-color: white;
+    }
+    #status {
+      margin-top: 15px;
+      font-size: 18px;
+    }
+    button {
+      margin-top: 10px;
+      padding: 8px 16px;
+      font-size: 16px;
+      cursor: pointer;
+      border: none;
+      border-radius: 5px;
+    }
+    #reset {
+      background-color: #4682b4;
+      color: white;
+    }
+  </style>
+</head>
+<body>
+  <h1>🤖 AI対戦オセロ</h1>
+  <div id="board"></div>
+  <div id="status"></div>
+  <button id="reset">リセット</button>
+
+  <script>
+    const SIZE = 8;
+    const boardEl = document.getElementById("board");
+    const statusEl = document.getElementById("status");
+    const resetBtn = document.getElementById("reset");
+
+    let board = [];
+    let currentPlayer = "black"; // あなた:黒, AI:白
+
+    const directions = [
+      [1,0], [-1,0], [0,1], [0,-1],
+      [1,1], [1,-1], [-1,1], [-1,-1]
+    ];
+
+    // 初期化
+    function initBoard() {
+      board = Array(SIZE).fill(null).map(() => Array(SIZE).fill(null));
+      board[3][3] = "white";
+      board[4][4] = "white";
+      board[3][4] = "black";
+      board[4][3] = "black";
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = "";
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          const cell = document.createElement("div");
+          cell.classList.add("cell");
+          if (board[y][x]) {
+            const disc = document.createElement("div");
+            disc.classList.add(board[y][x]);
+            cell.appendChild(disc);
+          }
+          if (currentPlayer === "black") {
+            cell.addEventListener("click", () => handlePlayerMove(x, y));
+          }
+          boardEl.appendChild(cell);
+        }
+      }
+      updateStatus();
+    }
+
+    function isValidMove(x, y, color) {
+      if (board[y][x]) return false;
+      const opponent = color === "black" ? "white" : "black";
+      for (const [dx, dy] of directions) {
+        let cx = x + dx, cy = y + dy;
+        let foundOpponent = false;
+        while (cx >= 0 && cy >= 0 && cx < SIZE && cy < SIZE) {
+          if (board[cy][cx] === opponent) {
+            foundOpponent = true;
+          } else if (board[cy][cx] === color) {
+            if (foundOpponent) return true;
+            else break;
+          } else break;
+          cx += dx; cy += dy;
+        }
+      }
+      return false;
+    }
+
+    function flipDiscs(x, y, color) {
+      const opponent = color === "black" ? "white" : "black";
+      for (const [dx, dy] of directions) {
+        let cx = x + dx, cy = y + dy;
+        let path = [];
+        while (cx >= 0 && cy >= 0 && cx < SIZE && cy < SIZE) {
+          if (board[cy][cx] === opponent) {
+            path.push([cx, cy]);
+          } else if (board[cy][cx] === color) {
+            for (const [fx, fy] of path) board[fy][fx] = color;
+            break;
+          } else break;
+          cx += dx; cy += dy;
+        }
+      }
+    }
+
+    function hasValidMove(color) {
+      return board.some((row, y) => row.some((_, x) => isValidMove(x, y, color)));
+    }
+
+    function handlePlayerMove(x, y) {
+      if (!isValidMove(x, y, "black")) return;
+      board[y][x] = "black";
+      flipDiscs(x, y, "black");
+      currentPlayer = "white";
+      renderBoard();
+
+      if (!hasValidMove("white") && !hasValidMove("black")) {
+        endGame();
+        return;
+      }
+
+      if (hasValidMove("white")) {
+        setTimeout(aiMove, 500); // AIの思考タイム
+      } else {
+        currentPlayer = "black";
+        updateStatus();
+      }
+    }
+
+    // AIが動く（取れる石が多い手を選ぶ）
+    function aiMove() {
+      let bestMove = null;
+      let bestScore = -1;
+
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          if (isValidMove(x, y, "white")) {
+            const score = simulateMoveScore(x, y, "white");
+            if (score > bestScore) {
+              bestScore = score;
+              bestMove = [x, y];
+            }
+          }
+        }
+      }
+
+      if (bestMove) {
+        const [x, y] = bestMove;
+        board[y][x] = "white";
+        flipDiscs(x, y, "white");
+      }
+
+      currentPlayer = "black";
+      renderBoard();
+
+      if (!hasValidMove("black") && !hasValidMove("white")) {
+        endGame();
+      } else if (!hasValidMove("black")) {
+        // プレイヤーが置けない場合AIが続けて動く
+        currentPlayer = "white";
+        setTimeout(aiMove, 500);
+      }
+    }
+
+    // 仮に置いたときにひっくり返せる枚数を数える
+    function simulateMoveScore(x, y, color) {
+      let count = 0;
+      const opponent = color === "black" ? "white" : "black";
+      for (const [dx, dy] of directions) {
+        let cx = x + dx, cy = y + dy;
+        let path = [];
+        while (cx >= 0 && cy >= 0 && cx < SIZE && cy < SIZE) {
+          if (board[cy][cx] === opponent) {
+            path.push([cx, cy]);
+          } else if (board[cy][cx] === color) {
+            count += path.length;
+            break;
+          } else break;
+          cx += dx; cy += dy;
+        }
+      }
+      return count;
+    }
+
+    function endGame() {
+      const flat = board.flat();
+      const blacks = flat.filter(c => c === "black").length;
+      const whites = flat.filter(c => c === "white").length;
+      const winner = blacks > whites ? "あなた（黒）" : whites > blacks ? "AI（白）" : "引き分け";
+      statusEl.textContent = `🎉 ゲーム終了！ 黒: ${blacks} 白: ${whites} → 勝者: ${winner}`;
+    }
+
+    function updateStatus() {
+      statusEl.textContent = currentPlayer === "black"
+        ? "あなたのターン（黒）"
+        : "AIのターン（白）...";
+    }
+
+    resetBtn.addEventListener("click", () => {
+      initBoard();
+      currentPlayer = "black";
+      renderBoard();
+    });
+
+    initBoard();
+    renderBoard();
+  </script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
